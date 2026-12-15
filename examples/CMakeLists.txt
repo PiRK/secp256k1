@@ -14,7 +14,7 @@ function(add_example name)
   # On Windows, a DLL is looked up in the directory of the executable.
   if(WIN32)
     set_target_properties(${target_name} PROPERTIES
-      RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
+      RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:secp256k1>"
     )
   endif()
   add_custom_command(
