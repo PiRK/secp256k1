@@ -11,6 +11,12 @@ function(add_example name)
     secp256k1
     $<$<PLATFORM_ID:Windows>:bcrypt>
   )
+  # On Windows, a DLL is looked up in the directory of the executable.
+  if(WIN32)
+    set_target_properties(${target_name} PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
+    )
+  endif()
   add_custom_command(
     TARGET secp256k1-examples
     POST_BUILD
