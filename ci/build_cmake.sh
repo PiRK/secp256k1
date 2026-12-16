@@ -19,15 +19,9 @@ if [ "x$HOST" = "xi686-linux-gnu" ]; then
   CMAKE_EXTRA_FLAGS+=("-DCMAKE_C_FLAGS=-m32")
 fi
 
+SECP256K1_VALGRIND=OFF
 if [ "$WITH_VALGRIND" = "yes" ]; then
-  CMAKE_C_FLAGS="-DVALGRIND"
-  if [ "${RUNNER_OS}" = "macOS" ]; then
-    # The valgrind/memcheck.h header is not in a standard cmake location when
-    # installed from the LouisBrunner brew repo, so we need to add it.
-    #CMAKE_C_FLAGS="-isystem $(brew --prefix valgrind)/include ${CMAKE_C_FLAGS}"
-    CMAKE_C_FLAGS="-isystem /usr/local/include ${CMAKE_C_FLAGS}"
-  fi
-  CMAKE_EXTRA_FLAGS+=("-DCMAKE_C_FLAGS=${CMAKE_C_FLAGS}")
+  SECP256K1_VALGRIND=ON
 fi
 
 # "auto" is not a valid value for SECP256K1_ECMULT_GEN_KB and
@@ -68,6 +62,8 @@ ${CMAKE_COMMAND} -GNinja .. \
   -DSECP256K1_ENABLE_MODULE_ELLSWIFT=$ELLSWIFT \
   -DSECP256K1_ENABLE_ASM=$ASM \
   -DSECP256K1_TEST_OVERRIDE_WIDE_MULTIPLY=$WIDEMUL \
+  -DSECP256K1_VALGRIND=$SECP256K1_VALGRIND \
+  -DSECP256K1_BUILD_CTIME_TESTS=$CTIMETESTS \
   $ECMULT_WINDOW_SIZE_ARG \
   $ECMULT_GEN_KB_ARG \
   "${CMAKE_EXTRA_FLAGS[@]}"
@@ -76,6 +72,15 @@ ninja $CMAKE_TARGET
 
 if [ "$EXAMPLES" = "yes" ]; then
     ninja secp256k1-examples
+fi
+
+if [ "$CTIMETESTS" = "yes" ]; then
+  ninja secp256k1-ctime_tests
+  if [ "$WITH_VALGRIND" = "yes" ]; then
+    valgrind --error-exitcode=42 ./secp256k1-ctime_tests
+  else
+    ./secp256k1-ctime_tests
+  fi
 fi
 
 # Print information about binaries so that we can see that the architecture is correct

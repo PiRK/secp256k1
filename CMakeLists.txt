@@ -85,6 +85,50 @@ else()
 	endif()
 endif()
 
+# Valgrind integration, used by the constant-time tests. Unlike upstream, the
+# default is OFF so the library built as part of Bitcoin ABC does not depend on
+# whether the Valgrind headers happen to be installed on the build machine.
+set(SECP256K1_VALGRIND "OFF" CACHE STRING "Build with extra checks for running inside Valgrind (AUTO, ON or OFF)")
+set_property(CACHE SECP256K1_VALGRIND PROPERTY STRINGS "AUTO" "ON" "OFF")
+if(SECP256K1_VALGRIND)
+	find_package(Valgrind MODULE)
+	if(Valgrind_FOUND)
+		set(SECP256K1_VALGRIND ON)
+		add_compile_definitions(VALGRIND)
+		include_directories(${Valgrind_INCLUDE_DIR})
+	elseif(SECP256K1_VALGRIND STREQUAL "AUTO")
+		set(SECP256K1_VALGRIND OFF)
+	else()
+		message(FATAL_ERROR "Valgrind support requested but valgrind/memcheck.h header not available.")
+	endif()
+endif()
+
+option(SECP256K1_BUILD_CTIME_TESTS "Build constant-time tests" ${SECP256K1_VALGRIND})
+
+if(SECP256K1_BUILD_CTIME_TESTS)
+	# Clang >= 16 enables eager MSan checks of function parameters and return
+	# values, which report false positives in the constant-time tests.
+	include(CheckCSourceCompiles)
+	set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+	check_c_source_compiles("
+		#if defined(__has_feature)
+		#  if !__has_feature(memory_sanitizer)
+		#    error \"MemorySanitizer is disabled.\"
+		#  endif
+		#else
+		#  error \"__has_feature is not defined.\"
+		#endif
+		/* ISO C forbids an empty translation unit. */
+		typedef int secp256k1_msan_check_dummy;
+	" SECP256K1_HAVE_MSAN)
+	unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+	if(SECP256K1_HAVE_MSAN)
+		# This needs to apply to the library too, so it must be set before any
+		# target is created.
+		add_c_compiler_flags(-fno-sanitize-memory-param-retval)
+	endif()
+endif()
+
 # Default visibility is hidden on all targets.
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 
@@ -431,6 +475,13 @@ if(SECP256K1_BUILD_TEST)
 		target_compile_definitions(secp256k1-exhaustive_tests PRIVATE VERIFY)
 	endif()
 endif(SECP256K1_BUILD_TEST)
+
+# Constant-time tests. They are only meaningful when run under Valgrind
+# (requires SECP256K1_VALGRIND) or when built with MemorySanitizer.
+if(SECP256K1_BUILD_CTIME_TESTS)
+	add_executable(secp256k1-ctime_tests EXCLUDE_FROM_ALL src/ctime_tests.c)
+	target_link_libraries(secp256k1-ctime_tests secp256k1)
+endif()
 
 # Benchmarks
 add_secp256k1_bench(internal src/bench_internal.c)
