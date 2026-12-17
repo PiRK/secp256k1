@@ -110,6 +110,13 @@ if(SECP256K1_BUILD_CTIME_TESTS)
 	# values, which report false positives in the constant-time tests.
 	include(CheckCSourceCompiles)
 	set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+	# When building as part of Bitcoin ABC with -DENABLE_SANITIZERS=memory, the
+	# -fsanitize=memory flag is added with add_compile_options(), which the
+	# compiler checks don't see. Pass it explicitly so MSan is detected and the
+	# flag below is not rejected as unused.
+	if("memory" IN_LIST ENABLE_SANITIZERS)
+		set(CMAKE_REQUIRED_FLAGS -fsanitize=memory)
+	endif()
 	check_c_source_compiles("
 		#if defined(__has_feature)
 		#  if !__has_feature(memory_sanitizer)
@@ -127,6 +134,7 @@ if(SECP256K1_BUILD_CTIME_TESTS)
 		# target is created.
 		add_c_compiler_flags(-fno-sanitize-memory-param-retval)
 	endif()
+	unset(CMAKE_REQUIRED_FLAGS)
 endif()
 
 # Default visibility is hidden on all targets.
